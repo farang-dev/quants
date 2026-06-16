@@ -11,6 +11,10 @@ class Config:
     CALLMEBOT_PHONE = os.environ.get("CALLMEBOT_PHONE", "")
     CALLMEBOT_API_KEY = os.environ.get("CALLMEBOT_API_KEY", "")
 
+    # Telegram Bot (primary notification channel — no char limit, free, reliable)
+    TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+    TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
+
     # Layer 1 — Market-wide filter
     MARKET_MA_MIN_CLOSE_ABOVE_PCT = float(os.environ.get("MARKET_MA_MIN_CLOSE_ABOVE_PCT", "0.0"))
 

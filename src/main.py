@@ -6,6 +6,7 @@ from src.config import Config
 from src.scanner import scan, check_market_condition
 from src.ai_analyzer import analyze
 from src.notifier import send_whatsapp
+from src.telegram_notifier import send_telegram
 
 logging.basicConfig(
     level=logging.INFO,
@@ -26,6 +27,7 @@ def main() -> int:
     if not bullish:
         logger.warning("Market condition bearish — aborting scan")
         logger.info(market_msg)
+        send_telegram(market_msg)
         send_whatsapp(market_msg)
         return 0
 
@@ -52,12 +54,25 @@ def main() -> int:
     logger.info("AI verdict:\n%s", verdict)
 
     # Notify via WhatsApp
-    logger.info("Dispatching WhatsApp notification...")
-    if send_whatsapp(verdict):
-        logger.info("Notification delivered successfully")
+    # Send to Telegram (primary — reliable, no character limits)
+    logger.info("Dispatching Telegram notification...")
+    tg_ok = send_telegram(verdict)
+    if tg_ok:
+        logger.info("Telegram delivered (%d chars)", len(verdict))
     else:
-        logger.warning("Notification skipped or failed (check CallMeBot config)")
+        logger.warning("Telegram failed — check TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID")
 
+    # Also send to WhatsApp as fallback
+    logger.info("Dispatching WhatsApp notification...")
+    wa_ok = send_whatsapp(verdict)
+    if wa_ok:
+        logger.info("WhatsApp delivered")
+    else:
+        logger.warning("WhatsApp skipped or failed (check CallMeBot config)")
+
+    if not tg_ok and not wa_ok:
+        logger.error("All notification channels failed!")
+        return 1
     return 0
 
 
