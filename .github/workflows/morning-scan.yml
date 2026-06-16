@@ -1,0 +1,77 @@
+name: Morning Stock Scan
+
+on:
+  schedule:
+    # 2 CRONs to cover European timezones year-round:
+    #   CEST (UTC+2, summer):  7:00 UTC =  9:00 AM  → cron #1
+    #   CET  (UTC+1, winter):  8:00 UTC =  9:00 AM  → cron #2
+    #   BST  (UTC+1, UK sum):  8:00 UTC =  9:00 AM  → cron #2
+    #   WET  (UTC+0, UK win):  7:00 UTC =  7:00 AM  → (closest match)
+    #
+    # Dedup via cache: only the FIRST trigger each day runs the scan.
+    - cron: '0 7 * * 1-5'   # EU summer 9AM (CEST) / UK 7-8AM
+    - cron: '0 8 * * 1-5'   # EU winter 9AM (CET) / UK 9AM (BST)
+  workflow_dispatch:
+    inputs:
+      debug:
+        description: 'Run in debug mode (verbose logs)'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      OPENCODE_ZEN_API_KEY: ${{ secrets.OPENCODE_ZEN_API_KEY }}
+      OPENCODE_ZEN_MODEL: ${{ secrets.OPENCODE_ZEN_MODEL || 'big-pickle' }}
+      CALLMEBOT_PHONE: ${{ secrets.CALLMEBOT_PHONE }}
+      CALLMEBOT_API_KEY: ${{ secrets.CALLMEBOT_API_KEY }}
+      TZ: Europe/Berlin
+
+    steps:
+      - name: Generate date key
+        id: datekey
+        run: echo "today=$(date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Check if already ran today
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/quants-ran-today
+          key: quants-scan-${{ steps.datekey.outputs.today }}
+
+      - name: Checkout
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run morning scan
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: python -m src.main
+
+      - name: Mark completed
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: mkdir -p /tmp/quants-ran-today
+
+      - name: Log status
+        run: |
+          if [[ "${{ steps.cache.outputs.cache-hit }}" == "true" ]]; then
+            echo "::notice::Skipped — scan already completed today (UTC $(date -u +%H:%M))"
+          else
+            echo "::notice::Scan completed at $(date)"
+          fi
